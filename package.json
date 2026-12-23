@@ -1,6 +1,6 @@
 {
   "name": "lukit-plugin-calculator",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "Lukit 计算器插件 — Fluent 2 多行算式计算、多选求和与分隔数字转算式求和/求平均",
@@ -12,7 +12,7 @@
     "pack": "node scripts/pack.mjs"
   },
   "dependencies": {
-    "@taolito/lukit-plugin-sdk": "^0.1.5"
+    "@taolito/lukit-plugin-sdk": "^0.1.6"
   },
   "keywords": [
     "lukit",

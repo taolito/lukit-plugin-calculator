@@ -294,6 +294,7 @@
     activeFeature: "calculator", // "calculator" | "sum" | "avg"
     pendingEntryCommit: false,
     lastEnterSeq: -1,
+    lastSubmitSeq: 0,
     liveQuery: "",
     precision: "auto",
     useGrouping: true,
@@ -712,9 +713,9 @@
     if (showNotify) notify("已置顶");
   }
 
-  function commitLiveQuery(overrideRaw = null, showNotify = false) {
+  function commitLiveQuery(overrideRaw = null, showNotify = false, featureOverride = null) {
     const raw = overrideRaw !== null ? String(overrideRaw) : state.liveQuery;
-    const expr = resolveInputExpression(raw);
+    const expr = resolveInputExpression(raw, featureOverride);
     if (!expr) return false;
     state.liveQuery = "";
     state.activeFeature = "calculator";
@@ -836,7 +837,7 @@
     lukit.onThemeChange(applyThemeInfo);
     if (isInLukit) {
       lukit.theme.get().then(applyThemeInfo).catch(() => {});
-      lukit.input.configure({ debounceMs: 0, emitDuringComposition: false });
+      lukit.input.configure({ debounceMs: 0, emitDuringComposition: false, forwardKeys: ["ArrowDown"] });
       lukit.window.setHeight(460, { mode: "content" });
     }
 
@@ -855,8 +856,29 @@
     });
 
     if (lukit.input && typeof lukit.input.onSubmit === "function") {
-      lukit.input.onSubmit((value) => {
-        commitLiveQuery(typeof value === "string" && value.trim() ? value : null, false);
+      lukit.input.onSubmit((event) => {
+        if (!event) return;
+        if (typeof event.seq === "number" && event.seq > 0) {
+          if (event.seq === state.lastSubmitSeq) return;
+          state.lastSubmitSeq = event.seq;
+        }
+        const raw = typeof event.value === "string" ? event.value : "";
+        const feat =
+          event.featureCode === "sum" || event.featureCode === "avg"
+            ? event.featureCode
+            : state.activeFeature;
+        if (!raw.trim() && !state.liveQuery.trim()) return;
+        commitLiveQuery(raw.trim() ? raw : null, false, feat);
+      });
+    }
+
+    if (lukit.input && typeof lukit.input.onKeyDown === "function") {
+      lukit.input.onKeyDown((event) => {
+        if (!event || state.mode !== "calculator") return;
+        if (event.key === "ArrowDown" && state.rows.length > 0) {
+          state.activeRowId = state.rows[0].id;
+          focusRowInput(state.activeRowId, true);
+        }
       });
     }
 
@@ -907,14 +929,7 @@
           renderLivePreview();
         }
       }
-    } else if (
-      msg.type === "lukit:input-submit" ||
-      msg.type === "lukit:submit" ||
-      msg.type === "lukit:enter" ||
-      (msg.type === "lukit:keydown" && msg.key === "Enter")
-    ) {
-      const val = typeof msg.value === "string" && msg.value.trim() ? msg.value : null;
-      commitLiveQuery(val, false);
+
     } else if (msg.type === "lukit:lifecycle") {
       if (msg.phase === "hidden") {
         clearConfirmGroup.classList.add("hidden");
