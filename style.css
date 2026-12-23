@@ -172,6 +172,10 @@ body {
   flex-shrink: 0;
 }
 
+.calc-plugin-body.is-empty-list .calc-subbar {
+  border-bottom: none;
+}
+
 .subbar-live-left {
   display: flex;
   align-items: center;

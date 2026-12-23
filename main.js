@@ -585,6 +585,7 @@
 
   function renderPluginRows(preserveFocusId = null, caretPos = null) {
     const total = state.rows.length;
+    pluginView.classList.toggle("is-empty-list", total === 0);
     if (total === 0) {
       exprList.innerHTML = "";
       exprList.classList.add("hidden");
@@ -851,7 +852,7 @@
       lukit.theme.get().then(applyThemeInfo).catch(() => {});
       lukit.input.configure({ debounceMs: 0, emitDuringComposition: false, forwardKeys: ["ArrowDown"] });
       if (lukit.window && typeof lukit.window.observeAutoHeight === "function") {
-        lukit.window.observeAutoHeight(pluginRoot, { minHeight: 48, maxHeight: 460 });
+        lukit.window.observeAutoHeight(pluginRoot, { minHeight: 46, maxHeight: 460 });
       }
     }
 
