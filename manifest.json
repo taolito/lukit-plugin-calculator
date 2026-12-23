@@ -1,0 +1,121 @@
+{
+  "id": "calculator",
+  "name": "计算器",
+  "version": "0.1.0",
+  "description": "Fluent 2 多行算式计算器，支持顶部实时求值、Ctrl/Shift 多选汇总，以及换行/制表符数字串一键求和与求平均值。",
+  "detailDescription": "专为 Lukit 打造的 Fluent 2 风格计算器插件，兼顾快捷单行算式计算、多条历史算式并行编辑与批量数字统计。\n\n在 Lukit 搜索框输入算式即可自动匹配「计算器」并实时预览结果；粘贴来自 Excel、表格或文本的多行、制表符、空格、逗号或分号分隔的数字串，即可自动匹配「求和」与「求平均值」两个子页面。\n\n支持小数位数精度控制、千分位显示与复制格式独立开关，以及可自定义的历史上限、过期清理与分页懒加载。",
+  "highlights": [
+    "顶部搜索框输入算式实时求值，一键置顶保存至多行算式列表并支持自由二次编辑",
+    "支持 Ctrl/Cmd 单击与 Shift 连选多条算式，右下角实时计算选中项总和（Sum）并支持一键复制",
+    "内置「求和」与「求平均值」两个子页面，自动识别换行符、制表符、逗号、分号及含千分位的 Excel 数字列",
+    "提供小数位数、千分位显示、复制时是否保留千分位、历史条数上限与过期清理时间等完整设置项",
+    "深度适配 Lukit 深色/浅色 Fluent 2 云母主题与分页懒加载，长历史列表依然流畅"
+  ],
+  "screenshots": [
+    "assets/preview-main.png",
+    "assets/preview-batch.png",
+    "assets/preview-settings.png"
+  ],
+  "author": "taolito",
+  "category": "productivity",
+  "icon": "icon.svg",
+  "entry": "index.html",
+  "permissions": [
+    "clipboard.read",
+    "clipboard.write",
+    "ui.notify",
+    "theme.get",
+    "fs.read",
+    "fs.write",
+    "sync.read",
+    "sync.write"
+  ],
+  "pages": [
+    {
+      "id": "main",
+      "title": "计算器",
+      "kind": "main",
+      "route": "calculator",
+      "default": true,
+      "shortcut": {
+        "allow": true
+      }
+    },
+    {
+      "id": "sum",
+      "title": "求和",
+      "kind": "main",
+      "route": "sum",
+      "shortcut": {
+        "allow": true
+      }
+    },
+    {
+      "id": "avg",
+      "title": "求平均值",
+      "kind": "main",
+      "route": "avg",
+      "shortcut": {
+        "allow": true
+      }
+    },
+    {
+      "id": "settings",
+      "title": "计算器设置",
+      "kind": "main",
+      "route": "settings",
+      "shortcut": {
+        "allow": false
+      }
+    }
+  ],
+  "features": [
+    {
+      "code": "calculator",
+      "explain": "计算器",
+      "cmds": [
+        "calc",
+        "jsq",
+        "jisuanqi",
+        "计算器",
+        "math",
+        "算式"
+      ],
+      "regexCmds": [
+        "^\\s*[（(]*\\s*[+-]?\\d+(?:\\.\\d+)?%?(?:\\s*[）)]*\\s*[+\\-*/^×÷＋－]\\s*[（(]*\\s*[+-]?(?:\\d+(?:\\.\\d+)?|pi|e)%?\\s*[）)]*)+\\s*$",
+        "^\\s*(?:sqrt|sin|cos|tan|log10|log2|log|ln|abs|pow|round|floor|ceil|min|max)\\s*[（(][0-9a-zA-Z_+\\-*/^%().,\\s×÷＋－（）]+[）)]\\s*$"
+      ]
+    },
+    {
+      "code": "sum",
+      "explain": "求和",
+      "cmds": [
+        "sum",
+        "qh",
+        "qiuhe",
+        "求和",
+        "总和"
+      ],
+      "regexCmds": [
+        "^\\s*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?(?:[\\r\\n\\t;；、\\s]+[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)+[\\r\\n\\t;；、\\s]*$",
+        "^\\s*[+-]?\\d+(?:\\.\\d+)?(?:[,，;；、]+[+-]?\\d+(?:\\.\\d+)?)+[,，;；、\\s]*$"
+      ]
+    },
+    {
+      "code": "avg",
+      "explain": "求平均值",
+      "cmds": [
+        "avg",
+        "mean",
+        "pjz",
+        "平均值",
+        "均值",
+        "求平均值"
+      ],
+      "regexCmds": [
+        "^\\s*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?(?:[\\r\\n\\t;；、\\s]+[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)+[\\r\\n\\t;；、\\s]*$",
+        "^\\s*[+-]?\\d+(?:\\.\\d+)?(?:[,，;；、]+[+-]?\\d+(?:\\.\\d+)?)+[,，;；、\\s]*$"
+      ]
+    }
+  ]
+}

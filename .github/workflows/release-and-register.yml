@@ -1,0 +1,215 @@
+name: Release & Auto-Register to Lukit Store
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      category:
+        description: "Lukit 插件商店分类 (dev | productivity | design)"
+        required: false
+        default: "productivity"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, Pack & GitHub Release
+    runs-on: ubuntu-latest
+    outputs:
+      plugin_id: ${{ steps.pack.outputs.plugin_id }}
+      version: ${{ steps.pack.outputs.version }}
+      category: ${{ steps.pack.outputs.category }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Pack plugin archive
+        id: pack
+        shell: bash
+        run: |
+          npm run pack
+          PLUGIN_ID=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("manifest.json","utf8")).id)')
+          VERSION=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("manifest.json","utf8")).version)')
+          ZIP_PATH="release/${PLUGIN_ID}-v${VERSION}.zip"
+          if [ ! -f "$ZIP_PATH" ]; then
+            echo "::error::未找到插件压缩包: $ZIP_PATH"
+            exit 1
+          fi
+          SHA256=$(sha256sum "$ZIP_PATH" | awk '{print $1}')
+          CATEGORY="${{ github.event.inputs.category || 'productivity' }}"
+          echo "plugin_id=$PLUGIN_ID" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "zip_path=$ZIP_PATH" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "category=$CATEGORY" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', steps.pack.outputs.version) }}
+          ZIP_PATH: ${{ steps.pack.outputs.zip_path }}
+          SHA256: ${{ steps.pack.outputs.sha256 }}
+          PLUGIN_ID: ${{ steps.pack.outputs.plugin_id }}
+        run: |
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" "$ZIP_PATH" --clobber
+          else
+            gh release create "$TAG_NAME" "$ZIP_PATH" \
+              --title "${PLUGIN_ID} ${TAG_NAME}" \
+              --notes "SHA-256: \`${SHA256}\`"
+          fi
+
+  register-to-store:
+    name: Auto-Register to taolito/lukit-store (Idempotent)
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Register plugin if not already in store
+        env:
+          LUKIT_STORE_TOKEN: ${{ secrets.LUKIT_STORE_TOKEN }}
+          STORE_REPO: taolito/lukit-store
+          PLUGIN_ID: ${{ needs.release.outputs.plugin_id }}
+          PLUGIN_REPO: ${{ github.repository }}
+          PLUGIN_CATEGORY: ${{ needs.release.outputs.category }}
+        run: |
+          node - << 'EOF'
+          const token = (process.env.LUKIT_STORE_TOKEN || "").trim();
+          const storeRepo = process.env.STORE_REPO || "taolito/lukit-store";
+          const pluginId = (process.env.PLUGIN_ID || "").trim();
+          const pluginRepo = (process.env.PLUGIN_REPO || "").trim();
+          const category = (process.env.PLUGIN_CATEGORY || "productivity").trim();
+
+          if (!token) {
+            console.log("ℹ️ 未配置 LUKIT_STORE_TOKEN Secret，跳过自动向 taolito/lukit-store 注册。");
+            process.exit(0);
+          }
+
+          const headers = {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "lukit-plugin-auto-register",
+          };
+
+          async function gh(apiPath, init = {}) {
+            const res = await fetch(`https://api.github.com${apiPath}`, {
+              ...init,
+              headers: { ...headers, ...(init.headers || {}) },
+            });
+            const text = await res.text();
+            let data = null;
+            try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+            return { ok: res.ok, status: res.status, data };
+          }
+
+          async function main() {
+            const regRes = await gh(`/repos/${storeRepo}/contents/registry.json?ref=main`);
+            if (!regRes.ok) throw new Error(`读取 ${storeRepo}/registry.json 失败: HTTP ${regRes.status}`);
+            const decoded = Buffer.from(regRes.data.content, "base64").toString("utf8");
+            const parsed = JSON.parse(decoded);
+            const isArrayRoot = Array.isArray(parsed);
+            const list = isArrayRoot ? parsed : Array.isArray(parsed.plugins) ? parsed.plugins : [];
+
+            const existing = list.find(
+              (item) =>
+                item &&
+                (String(item.id || "").toLowerCase() === pluginId.toLowerCase() ||
+                  String(item.repo || "").toLowerCase() === pluginRepo.toLowerCase())
+            );
+            if (existing) {
+              console.log(`✅ 插件 "${pluginId}" (${pluginRepo}) 已在 ${storeRepo}/registry.json 中注册。`);
+              await gh(`/repos/${storeRepo}/actions/workflows/sync-store.yml/dispatches`, {
+                method: "POST",
+                body: JSON.stringify({ ref: "main" }),
+              });
+              return;
+            }
+
+            const branchName = `register-plugin/${pluginId}`;
+            const prsRes = await gh(`/repos/${storeRepo}/pulls?state=open&per_page=100`);
+            if (prsRes.ok && Array.isArray(prsRes.data)) {
+              const dupPr = prsRes.data.find(
+                (pr) =>
+                  pr.head?.ref === branchName ||
+                  String(pr.title || "").toLowerCase().includes(pluginId.toLowerCase())
+              );
+              if (dupPr) {
+                console.log(`ℹ️ ${storeRepo} 已存在待合并注册 PR #${dupPr.number}，跳过重复提 PR。`);
+                return;
+              }
+            }
+
+            const storeInfo = await gh(`/repos/${storeRepo}`);
+            if (!storeInfo.ok) throw new Error(`读取 ${storeRepo} 信息失败: HTTP ${storeInfo.status}`);
+            const defaultBranch = storeInfo.data.default_branch || "main";
+            const canPushDirect = Boolean(storeInfo.data.permissions?.push);
+            const meRes = await gh("/user");
+            if (!meRes.ok) throw new Error(`读取当前 Token 用户失败: HTTP ${meRes.status}`);
+            const meLogin = meRes.data.login;
+
+            let targetRepo = storeRepo;
+            let headRef = branchName;
+            if (!canPushDirect) {
+              const forkRes = await gh(`/repos/${storeRepo}/forks`, { method: "POST" });
+              if (!forkRes.ok && forkRes.status !== 202) throw new Error(`Fork ${storeRepo} 失败: HTTP ${forkRes.status}`);
+              targetRepo = `${meLogin}/${storeRepo.split("/")[1]}`;
+              headRef = `${meLogin}:${branchName}`;
+              await new Promise((r) => setTimeout(r, 3000));
+            }
+
+            const mainRef = await gh(`/repos/${storeRepo}/git/ref/heads/${defaultBranch}`);
+            const baseSha = mainRef.data.object.sha;
+            const existingBranch = await gh(`/repos/${targetRepo}/git/ref/heads/${branchName}`);
+            if (existingBranch.ok) {
+              await gh(`/repos/${targetRepo}/git/refs/heads/${branchName}`, {
+                method: "PATCH",
+                body: JSON.stringify({ sha: baseSha, force: true }),
+              });
+            } else {
+              await gh(`/repos/${targetRepo}/git/refs`, {
+                method: "POST",
+                body: JSON.stringify({ ref: `refs/heads/${branchName}`, sha: baseSha }),
+              });
+            }
+
+            const updatedList = [...list, { id: pluginId, repo: pluginRepo, category }];
+            const updatedObj = isArrayRoot ? updatedList : { ...parsed, plugins: updatedList };
+            const updatedContent = `${JSON.stringify(updatedObj, null, 2)}\n`;
+
+            const targetFile = await gh(`/repos/${targetRepo}/contents/registry.json?ref=${branchName}`);
+            await gh(`/repos/${targetRepo}/contents/registry.json`, {
+              method: "PUT",
+              body: JSON.stringify({
+                message: `feat(store): register plugin ${pluginId}`,
+                content: Buffer.from(updatedContent, "utf8").toString("base64"),
+                sha: targetFile.data?.sha || regRes.data.sha,
+                branch: branchName,
+              }),
+            });
+
+            const prRes = await gh(`/repos/${storeRepo}/pulls`, {
+              method: "POST",
+              body: JSON.stringify({
+                title: `Register plugin: ${pluginId}`,
+                head: headRef,
+                base: defaultBranch,
+                body: `自动注册 Lukit 插件 **${pluginId}**\n\n- Repository: https://github.com/${pluginRepo}\n- Category: \`${category}\``,
+              }),
+            });
+            if (!prRes.ok) throw new Error(`创建 PR 失败: HTTP ${prRes.status}`);
+            console.log(`🎉 已向 ${storeRepo} 提交注册 PR: ${prRes.data.html_url}`);
+          }
+
+          main().catch((err) => {
+            console.error(err);
+            process.exit(1);
+          });
+          EOF
