@@ -859,41 +859,51 @@
       }
     }
 
+    function resolveFeatureCode(featureCode, route) {
+      if (featureCode === "sum" || featureCode === "avg") return featureCode;
+      if (route === "sum" || route === "avg") return route;
+      return "calculator";
+    }
+
     // 原子进入事件（自动回放最近一次进入快照，彻底消除 attachment 与 input 竞态）
-    lukit.onEnter((ev) => {
-      if (!ev) return;
-      if (ev.theme) applyThemeInfo(ev.theme);
+    if (typeof lukit.onEnter === "function") {
+      lukit.onEnter((ev) => {
+        if (!ev) return;
+        if (ev.theme) applyThemeInfo(ev.theme);
 
-      const target = ev.route || ev.featureCode || "calculator";
-      if (target === "settings") {
-        state.mode = "settings";
+        if (ev.route === "settings" || ev.featureCode === "settings") {
+          state.mode = "settings";
+          renderMode();
+          return;
+        }
+
+        state.mode = "calculator";
+        const feat = resolveFeatureCode(ev.featureCode, ev.route);
+        state.activeFeature = feat;
+
+        const attText =
+          ev.attachment && ev.attachment.kind === "text" && typeof ev.attachment.text === "string"
+            ? ev.attachment.text
+            : "";
+        const inputVal = ev.input && typeof ev.input.value === "string" ? ev.input.value : "";
+        const paramInput = ev.params && typeof ev.params.input === "string" ? ev.params.input : "";
+        const rawPayload = attText || paramInput || inputVal;
+
+        if (handleIncomingPayload(rawPayload, feat)) {
+          return;
+        }
+
+        state.liveQuery = inputVal;
         renderMode();
-        return;
-      }
+      });
+    }
 
-      state.mode = "calculator";
-      const feat = target === "sum" || target === "avg" ? target : "calculator";
-      state.activeFeature = feat;
-
-      const attText =
-        ev.attachment && ev.attachment.kind === "text" && typeof ev.attachment.text === "string"
-          ? ev.attachment.text
-          : "";
-      const inputVal = ev.input && typeof ev.input.value === "string" ? ev.input.value : "";
-      const rawPayload = attText || (ev.params && ev.params.input) || inputVal;
-
-      if (handleIncomingPayload(rawPayload, feat)) {
-        return;
-      }
-
-      state.liveQuery = inputVal;
-      renderMode();
-    });
-
-    // 带 rev 去重保护的实时输入事件
+    // 带 rev 去重保护的实时输入事件（用户修改为任意算式或分隔数字串均立即重算）
     lukit.onInput((value) => {
-      state.liveQuery = value || "";
-      if (state.mode === "calculator") {
+      const nextVal = typeof value === "string" ? value : "";
+      state.liveQuery = nextVal;
+      if (state.mode !== "settings") {
+        state.mode = "calculator";
         renderLivePreview();
       }
     });
@@ -923,20 +933,20 @@
 
     lukit.onRouteChange((event) => {
       if (!event) return;
-      const target = event.route || event.pageId || "calculator";
-      if (target === "settings") {
+      if (event.route === "settings" || event.pageId === "settings") {
         state.mode = "settings";
         renderMode();
         return;
       }
       state.mode = "calculator";
-      state.activeFeature = target === "sum" || target === "avg" ? target : "calculator";
-      if (!handleIncomingPayload((event.params && event.params.input) || "", state.activeFeature)) {
+      state.activeFeature = resolveFeatureCode(event.pageId, event.route);
+      const paramInput = event.params && typeof event.params.input === "string" ? event.params.input : "";
+      if (!handleIncomingPayload(paramInput, state.activeFeature)) {
         renderMode();
       }
     });
 
-    lukit.onLifecycle((ev) => {
+    if (typeof lukit.onLifecycle === "function") lukit.onLifecycle((ev) => {
       if (!ev) return;
       if (ev.state === "hidden") {
         clearConfirmGroup.classList.add("hidden");
