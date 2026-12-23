@@ -825,11 +825,11 @@
 
     if (isMathExpression(trimmed)) {
       state.mode = "calculator";
-      state.liveQuery = "";
+      state.activeFeature = "calculator";
+      state.liveQuery = trimmed;
       if (isInLukit && lukit) {
-        lukit.input.clear({ silent: true, focus: true });
+        lukit.input.set(trimmed, { silent: true, focus: true });
       }
-      prependRow(trimmed, false);
       renderMode();
       return true;
     }
