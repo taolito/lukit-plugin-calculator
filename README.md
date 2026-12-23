@@ -1,6 +1,6 @@
 # Lukit 计算器插件（Calculator）
 
-面向 [Lukit](https://github.com/taolito/lukit) 的 Fluent 2 风格多行计算器插件，基于 `@taolito/lukit-plugin-sdk`（`^0.1.6`）构建。
+面向 [Lukit](https://github.com/taolito/lukit) 的 Fluent 2 风格多行计算器插件，基于 `@taolito/lukit-plugin-sdk`（`^0.2.0`）构建。
 
 ## 功能特性
 
@@ -28,6 +28,6 @@ npm run sync:sdk
 # 链接到本地 Lukit 并开启热重载
 npm run dev
 
-# 打包可安装插件压缩包（输出至 release/calculator-v0.1.6.zip）
+# 打包可安装插件压缩包（输出至 release/calculator-v0.2.0.zip）
 npm run pack
 ```

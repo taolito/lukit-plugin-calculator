@@ -292,10 +292,7 @@
   const state = {
     mode: "calculator", // "calculator" | "settings"
     activeFeature: "calculator", // "calculator" | "sum" | "avg"
-    pendingEntryCommit: false,
-    lastEnterSeq: -1,
     lastSubmitSeq: 0,
-    consumedAttachmentText: null,
     liveQuery: "",
     precision: "auto",
     useGrouping: true,
@@ -806,8 +803,8 @@
     }
   }
 
-  // ========== 7. 路由与宿主事件接入 ==========
-  function handleIncomingPayload(rawPayload, featureCode, fromAttachment = false) {
+  // ========== 7. 路由与宿主事件接入（Protocol v2 / SDK 0.2.0） ==========
+  function handleIncomingPayload(rawPayload, featureCode) {
     const trimmed = String(rawPayload || "").trim();
     if (!trimmed) return false;
 
@@ -817,8 +814,6 @@
         state.mode = "calculator";
         state.activeFeature = "calculator";
         state.liveQuery = expr;
-        state.pendingEntryCommit = false;
-        state.consumedAttachmentText = fromAttachment ? trimmed : null;
         if (isInLukit && lukit) {
           lukit.input.set(expr, { silent: true, focus: true });
         }
@@ -831,10 +826,11 @@
     if (isMathExpression(trimmed)) {
       state.mode = "calculator";
       state.liveQuery = "";
-      state.pendingEntryCommit = false;
-      state.consumedAttachmentText = fromAttachment ? trimmed : null;
-      if (isInLukit && lukit) lukit.input.clear({ silent: true, focus: true });
+      if (isInLukit && lukit) {
+        lukit.input.clear({ silent: true, focus: true });
+      }
       prependRow(trimmed, false);
+      renderMode();
       return true;
     }
     return false;
@@ -853,60 +849,77 @@
     lukit.onThemeChange(applyThemeInfo);
     if (isInLukit) {
       lukit.theme.get().then(applyThemeInfo).catch(() => {});
-      lukit.input.configure({ debounceMs: 0, emitDuringComposition: false, forwardKeys: ["ArrowDown"] });
+      lukit.input.configure({
+        debounceMs: 0,
+        emitDuringComposition: false,
+        forwardKeys: ["ArrowDown"],
+      });
       if (lukit.window && typeof lukit.window.observeAutoHeight === "function") {
         lukit.window.observeAutoHeight(pluginRoot, { minHeight: 46, maxHeight: 460 });
       }
     }
 
+    // 原子进入事件（自动回放最近一次进入快照，彻底消除 attachment 与 input 竞态）
+    lukit.onEnter((ev) => {
+      if (!ev) return;
+      if (ev.theme) applyThemeInfo(ev.theme);
+
+      const target = ev.route || ev.featureCode || "calculator";
+      if (target === "settings") {
+        state.mode = "settings";
+        renderMode();
+        return;
+      }
+
+      state.mode = "calculator";
+      const feat = target === "sum" || target === "avg" ? target : "calculator";
+      state.activeFeature = feat;
+
+      const attText =
+        ev.attachment && ev.attachment.kind === "text" && typeof ev.attachment.text === "string"
+          ? ev.attachment.text
+          : "";
+      const inputVal = ev.input && typeof ev.input.value === "string" ? ev.input.value : "";
+      const rawPayload = attText || (ev.params && ev.params.input) || inputVal;
+
+      if (handleIncomingPayload(rawPayload, feat)) {
+        return;
+      }
+
+      state.liveQuery = inputVal;
+      renderMode();
+    });
+
+    // 带 rev 去重保护的实时输入事件
     lukit.onInput((value) => {
-      const nextVal = value || "";
-      const trimmedNext = nextVal.trim();
-      if (state.consumedAttachmentText !== null) {
-        const expectedDup = state.consumedAttachmentText;
-        state.consumedAttachmentText = null;
-        if (trimmedNext === expectedDup) {
-          return;
-        }
-      }
-      if (state.pendingEntryCommit && trimmedNext) {
-        if (handleIncomingPayload(nextVal, state.activeFeature, false)) {
-          return;
-        }
-        state.pendingEntryCommit = false;
-      }
-      state.liveQuery = nextVal;
+      state.liveQuery = value || "";
       if (state.mode === "calculator") {
         renderLivePreview();
       }
     });
 
-    if (lukit.input && typeof lukit.input.onSubmit === "function") {
-      lukit.input.onSubmit((event) => {
-        if (!event) return;
-        if (typeof event.seq === "number" && event.seq > 0) {
-          if (event.seq === state.lastSubmitSeq) return;
-          state.lastSubmitSeq = event.seq;
-        }
-        const raw = typeof event.value === "string" ? event.value : "";
-        const feat =
-          event.featureCode === "sum" || event.featureCode === "avg"
-            ? event.featureCode
-            : state.activeFeature;
-        if (!raw.trim() && !state.liveQuery.trim()) return;
-        commitLiveQuery(raw.trim() ? raw : null, false, feat);
-      });
-    }
+    lukit.input.onSubmit((event) => {
+      if (!event) return;
+      if (typeof event.seq === "number" && event.seq > 0) {
+        if (event.seq === state.lastSubmitSeq) return;
+        state.lastSubmitSeq = event.seq;
+      }
+      const raw = typeof event.value === "string" ? event.value : "";
+      const feat =
+        event.featureCode === "sum" || event.featureCode === "avg"
+          ? event.featureCode
+          : state.activeFeature;
+      if (!raw.trim() && !state.liveQuery.trim()) return;
+      commitLiveQuery(raw.trim() ? raw : null, false, feat);
+    });
 
-    if (lukit.input && typeof lukit.input.onKeyDown === "function") {
-      lukit.input.onKeyDown((event) => {
-        if (!event || state.mode !== "calculator") return;
-        if (event.key === "ArrowDown" && state.rows.length > 0) {
-          state.activeRowId = state.rows[0].id;
-          focusRowInput(state.activeRowId, true);
-        }
-      });
-    }
+    lukit.input.onKeyDown((event) => {
+      if (!event || state.mode !== "calculator") return;
+      if (event.key === "ArrowDown" && state.rows.length > 0) {
+        state.activeRowId = state.rows[0].id;
+        focusRowInput(state.activeRowId, true);
+      }
+    });
 
     lukit.onRouteChange((event) => {
       if (!event) return;
@@ -918,56 +931,22 @@
       }
       state.mode = "calculator";
       state.activeFeature = target === "sum" || target === "avg" ? target : "calculator";
-      if (!handleIncomingPayload(event.params?.input || "", state.activeFeature)) {
+      if (!handleIncomingPayload((event.params && event.params.input) || "", state.activeFeature)) {
+        renderMode();
+      }
+    });
+
+    lukit.onLifecycle((ev) => {
+      if (!ev) return;
+      if (ev.state === "hidden") {
+        clearConfirmGroup.classList.add("hidden");
+        if (state.rows.length > 0) btnClearAll.classList.remove("hidden");
+      } else if (ev.state === "shown") {
+        pruneHistory(false);
         renderMode();
       }
     });
   }
-
-  window.addEventListener("message", (event) => {
-    const msg = event.data;
-    if (!msg || typeof msg !== "object") return;
-
-    if (msg.type === "lukit:feature") {
-      const target = msg.route || msg.featureCode || "calculator";
-      if (target === "settings") {
-        state.mode = "settings";
-        renderMode();
-        return;
-      }
-      state.mode = "calculator";
-      state.activeFeature = target === "sum" || target === "avg" ? target : "calculator";
-      const isNewEntry = typeof msg.enterSeq === "number" && msg.enterSeq !== state.lastEnterSeq;
-      if (isNewEntry) {
-        state.lastEnterSeq = msg.enterSeq;
-        state.pendingEntryCommit = true;
-        state.consumedAttachmentText = null;
-      }
-      const payload = msg.params?.input || msg.input || "";
-      if (!handleIncomingPayload(payload, state.activeFeature)) {
-        renderMode();
-      }
-    } else if (msg.type === "lukit:attachment") {
-      const att = msg.attachment;
-      if (att && att.kind === "text" && typeof att.text === "string" && att.text.trim()) {
-        const feat = msg.featureCode === "avg" ? "avg" : msg.featureCode === "sum" ? "sum" : state.activeFeature;
-        if (!handleIncomingPayload(att.text, feat, true)) {
-          state.liveQuery = att.text.trim();
-          renderLivePreview();
-        }
-      }
-
-    } else if (msg.type === "lukit:lifecycle") {
-      if (msg.phase === "hidden") {
-        clearConfirmGroup.classList.add("hidden");
-        btnClearAll.classList.remove("hidden");
-        state.pendingEntryCommit = false;
-      } else if (msg.phase === "shown") {
-        pruneHistory(false);
-        renderMode();
-      }
-    }
-  });
 
   // ========== 8. UI 事件绑定 ==========
   livePreviewArea.addEventListener("click", (e) => {
