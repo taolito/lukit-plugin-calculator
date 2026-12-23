@@ -79,7 +79,7 @@
         i += 1;
         continue;
       }
-      throw new Error(`无法识别字符 "${ch}"`);
+      throw new Error(`无法识别 "${ch}"`);
     }
     return tokens;
   }
@@ -167,7 +167,7 @@
                 args.push(parseAddSub());
               }
             }
-            if (!peek() || peek().value !== ")") throw new Error("缺少右括号 )");
+            if (!peek() || peek().value !== ")") throw new Error("缺少右括号");
             consume();
             const fn = MATH_FUNCS[name.toLowerCase()];
             if (!fn) throw new Error(`未知函数 ${name}()`);
@@ -182,7 +182,7 @@
         if (tok.type === "OP" && tok.value === "(") {
           consume();
           const val = parseAddSub();
-          if (!peek() || peek().value !== ")") throw new Error("缺少右括号 )");
+          if (!peek() || peek().value !== ")") throw new Error("缺少右括号");
           consume();
           return val;
         }
@@ -211,17 +211,12 @@
     return evaluateSingle(code).ok;
   }
 
-  function parseBatchEditorNumbers(raw) {
-    if (!raw || !raw.trim()) return { numbers: [], sepLabel: "等待输入" };
+  // 解析由换行符、制表符、空格、逗号或分号分隔的数字串（兼容 Excel 千分位数字）
+  function extractDelimitedNumbers(raw) {
+    if (!raw || typeof raw !== "string") return [];
     const trimmed = raw.trim();
+    if (!trimmed) return [];
     const hasLineOrTab = /[\r\n\t]/.test(trimmed);
-    let sepLabel = "空白分隔";
-    if (/[\r\n]/.test(trimmed) && /\t/.test(trimmed)) sepLabel = "换行 / 制表符分隔";
-    else if (/[\r\n]/.test(trimmed)) sepLabel = "换行符分隔";
-    else if (/\t/.test(trimmed)) sepLabel = "制表符分隔";
-    else if (/[,，]/.test(trimmed)) sepLabel = "逗号分隔";
-    else if (/[;；、]/.test(trimmed)) sepLabel = "分号分隔";
-
     const parts = hasLineOrTab
       ? trimmed.split(/[\r\n\t;；、\s]+/).filter(Boolean)
       : trimmed.split(/[,，;；、\s]+/).filter(Boolean);
@@ -231,9 +226,28 @@
       if (/^[+-]?\d+(?:\.\d+)?$/.test(clean)) {
         const v = parseFloat(clean);
         if (Number.isFinite(v)) nums.push(v);
+      } else {
+        return [];
       }
     }
-    return { numbers: nums, sepLabel };
+    return nums;
+  }
+
+  // 将分隔数字串直接转换为真实可编辑的求和 / 求平均值算式
+  function buildAggregateExpression(raw, featureCode) {
+    const nums = extractDelimitedNumbers(raw);
+    if (nums.length < 2) return "";
+    const sumExpr = nums
+      .map((n, idx) => {
+        const s = String(n);
+        if (idx === 0) return s;
+        return n < 0 ? ` - ${String(Math.abs(n))}` : ` + ${s}`;
+      })
+      .join("");
+    if (featureCode === "avg") {
+      return `(${sumExpr}) / ${nums.length}`;
+    }
+    return sumExpr;
   }
 
   function formatNumber(num, precision, useGrouping) {
@@ -276,10 +290,11 @@
   // ========== 2. 插件状态 ==========
   let nextRowId = 1;
   const state = {
-    mode: "calculator", // "calculator" | "sum" | "avg" | "settings"
-    prevModeBeforeSettings: "calculator",
+    mode: "calculator", // "calculator" | "settings"
+    activeFeature: "calculator", // "calculator" | "sum" | "avg"
+    pendingEntryCommit: false,
+    lastEnterSeq: -1,
     liveQuery: "",
-    batchRawText: "",
     precision: "auto",
     useGrouping: true,
     copyWithGrouping: false,
@@ -306,20 +321,6 @@
   const summaryValueText = document.getElementById("summaryValueText");
   const btnClearSelection = document.getElementById("btnClearSelection");
 
-  const batchStatView = document.getElementById("batchStatView");
-  const batchMetaText = document.getElementById("batchMetaText");
-  const btnSwitchBatchMode = document.getElementById("btnSwitchBatchMode");
-  const btnClearBatch = document.getElementById("btnClearBatch");
-  const btnBatchSettings = document.getElementById("btnBatchSettings");
-  const batchPrimaryTitle = document.getElementById("batchPrimaryTitle");
-  const btnCopyBatchPrimary = document.getElementById("btnCopyBatchPrimary");
-  const batchSecondaryLabel = document.getElementById("batchSecondaryLabel");
-  const batchSecondaryVal = document.getElementById("batchSecondaryVal");
-  const batchMinVal = document.getElementById("batchMinVal");
-  const batchMaxVal = document.getElementById("batchMaxVal");
-  const batchTextarea = document.getElementById("batchTextarea");
-  const batchCountBadge = document.getElementById("batchCountBadge");
-
   const settingsView = document.getElementById("settingsView");
   const btnBackToCalc = document.getElementById("btnBackToCalc");
   const precisionSeg = document.getElementById("precisionSeg");
@@ -332,7 +333,7 @@
   const maxHistorySeg = document.getElementById("maxHistorySeg");
   const expireDaysSeg = document.getElementById("expireDaysSeg");
 
-  // ========== 4. 宿主能力封装（通知 / 剪贴板 / 持久化） ==========
+  // ========== 4. 宿主能力封装 ==========
   function notify(message) {
     if (isInLukit && lukit) {
       lukit.ui.notify(message).catch(() => {});
@@ -471,19 +472,42 @@
     if (state.rows.length !== beforeCount) {
       scheduleSaveHistory();
       if (notifyIfPruned) {
-        notify(`已自动清理 ${beforeCount - state.rows.length} 条过期或超限历史`);
+        notify(`已清理 ${beforeCount - state.rows.length} 条旧记录`);
       }
     }
   }
 
+  // 将原始输入解析为有效算式（若来自求和/平均值入口或粘贴分隔数字串则自动转为真实算式）
+  function resolveInputExpression(raw, featureOverride = null) {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) return "";
+    const feat = featureOverride || state.activeFeature;
+    if (feat === "sum" || feat === "avg") {
+      const agg = buildAggregateExpression(trimmed, feat);
+      if (agg) return agg;
+    }
+    // 普通计算器模式下若粘贴了多行/制表符数字串，也自动按求和算式处理
+    if (/[\r\n\t]/.test(trimmed)) {
+      const agg = buildAggregateExpression(trimmed, "sum");
+      if (agg) return agg;
+    }
+    return trimmed;
+  }
+
   // ========== 6. 渲染各视图 ==========
   function renderLivePreview() {
-    const raw = state.liveQuery.trim();
-    if (!raw) {
-      livePreviewArea.innerHTML = `<span class="live-placeholder">在上方输入算式即时显示结果，按 Enter 放入下方列表最上方</span>`;
+    const resolved = resolveInputExpression(state.liveQuery);
+    if (!resolved) {
+      const idleTip =
+        state.activeFeature === "sum"
+          ? "粘贴数字串自动生成求和算式"
+          : state.activeFeature === "avg"
+            ? "粘贴数字串自动生成均值算式"
+            : "输入算式实时计算";
+      livePreviewArea.innerHTML = `<span class="live-placeholder">${idleTip}</span>`;
       return;
     }
-    const res = evaluateSingle(raw);
+    const res = evaluateSingle(resolved);
     if (res.ok) {
       const displayVal = formatNumber(res.value, state.precision, state.useGrouping);
       const copyVal = formatNumber(res.value, state.precision, state.copyWithGrouping);
@@ -492,8 +516,8 @@
           <span class="eq">=</span>
           <span>${displayVal}</span>
         </button>
-        <button type="button" class="live-save-btn" id="btnSaveLiveExpr" title="置顶保存到下方算式列表">
-          <span class="kbd">Enter</span> 置顶保存
+        <button type="button" class="live-save-btn" id="btnSaveLiveExpr" title="置顶到下方首行 (Enter)">
+          <span class="kbd">Enter</span> 置顶
         </button>
       `;
     } else if (!res.empty) {
@@ -511,7 +535,7 @@
 
     if (res.empty) {
       pillClass += " is-empty";
-      pillContent = `<span>等待输入</span>`;
+      pillContent = `<span>—</span>`;
     } else if (res.ok) {
       const displayVal = formatNumber(res.value, state.precision, state.useGrouping);
       copyVal = formatNumber(res.value, state.precision, state.copyWithGrouping);
@@ -528,7 +552,7 @@
           class="expr-input"
           data-row-input="${row.id}"
           value="${escapeAttr(row.expr)}"
-          placeholder="输入算式，例如 (128 + 32) * 1.5"
+          placeholder="输入算式"
           autocomplete="off"
           spellcheck="false"
         />
@@ -537,9 +561,9 @@
             type="button"
             class="${pillClass}"
             data-copy-result="${escapeAttr(copyVal)}"
-            title="${copyVal ? "点击复制结果 " + copyVal : ""}"
+            title="${copyVal ? "复制 " + copyVal : ""}"
           >${pillContent}</button>
-          <button type="button" class="row-del-btn" data-del-row="${row.id}" title="删除此行" aria-label="删除此行">
+          <button type="button" class="row-del-btn" data-del-row="${row.id}" title="删除" aria-label="删除">
             <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
               <path d="M3.5 3.5L10.5 10.5M10.5 3.5L3.5 10.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
             </svg>
@@ -553,13 +577,13 @@
     const total = state.rows.length;
     const loaded = Math.min(state.loadedCount, total);
     if (total === 0 || loaded >= total) return "";
-    return `<div class="lazy-sentinel" id="lazySentinel">下滑或点击加载更多历史算式</div>`;
+    return `<div class="lazy-sentinel" id="lazySentinel">加载更多</div>`;
   }
 
   function renderPluginRows(preserveFocusId = null, caretPos = null) {
     const total = state.rows.length;
     if (total === 0) {
-      exprList.innerHTML = `<div class="empty-state">暂无历史算式，在上方输入框键入算式并按 Enter，或点击下方新建</div>`;
+      exprList.innerHTML = `<div class="empty-state">暂无算式</div>`;
       updateFooterSummary();
       return;
     }
@@ -618,7 +642,7 @@
     const pill = rowEl.querySelector(".expr-result-pill");
     if (res.empty) {
       pill.className = "expr-result-pill is-empty";
-      pill.innerHTML = `<span>等待输入</span>`;
+      pill.innerHTML = `<span>—</span>`;
       pill.dataset.copyResult = "";
       pill.title = "";
     } else if (res.ok) {
@@ -627,7 +651,7 @@
       pill.className = "expr-result-pill";
       pill.innerHTML = `<span class="eq-sign">=</span> <span>${displayVal}</span>`;
       pill.dataset.copyResult = copyVal;
-      pill.title = `点击复制结果 ${copyVal}`;
+      pill.title = `复制 ${copyVal}`;
     } else {
       pill.className = "expr-result-pill is-error";
       pill.innerHTML = `<span>${escapeHtml(res.error)}</span>`;
@@ -667,7 +691,7 @@
           renderPluginRows();
         }
         exprList.scrollTop = 0;
-        if (showNotify) notify("已将算式置顶");
+        if (showNotify) notify("已置顶");
         return;
       }
     }
@@ -685,7 +709,21 @@
       renderPluginRows();
     }
     exprList.scrollTop = 0;
-    if (showNotify) notify("已放入算式列表最上方");
+    if (showNotify) notify("已置顶");
+  }
+
+  function commitLiveQuery(overrideRaw = null, showNotify = false) {
+    const raw = overrideRaw !== null ? String(overrideRaw) : state.liveQuery;
+    const expr = resolveInputExpression(raw);
+    if (!expr) return false;
+    state.liveQuery = "";
+    state.activeFeature = "calculator";
+    if (isInLukit && lukit) {
+      lukit.input.clear({ silent: true, focus: true });
+    }
+    prependRow(expr, showNotify);
+    syncHostPlaceholder();
+    return true;
   }
 
   function deleteRow(rowId) {
@@ -702,34 +740,6 @@
     }
     scheduleSaveHistory();
     renderPluginRows();
-  }
-
-  function renderBatchStatView() {
-    const isSum = state.mode === "sum";
-    if (batchTextarea.value !== state.batchRawText) {
-      batchTextarea.value = state.batchRawText;
-    }
-    const { numbers, sepLabel } = parseBatchEditorNumbers(state.batchRawText);
-    const count = numbers.length;
-    const sum = numbers.reduce((a, b) => a + b, 0);
-    const avg = count ? sum / count : 0;
-    const min = count ? Math.min(...numbers) : 0;
-    const max = count ? Math.max(...numbers) : 0;
-
-    const primaryNum = cleanFloat(isSum ? sum : avg);
-    const secondaryNum = cleanFloat(isSum ? avg : sum);
-
-    batchMetaText.textContent =
-      count > 0 ? `已识别 ${count} 个数字 · ${sepLabel}` : "粘贴或输入分隔数字串，实时计算";
-    btnSwitchBatchMode.textContent = isSum ? "切换至求平均值" : "切换至求和";
-    batchPrimaryTitle.textContent = isSum ? "总和（Sum）" : "平均值（Avg）";
-    btnCopyBatchPrimary.textContent = formatNumber(primaryNum, state.precision, state.useGrouping);
-    btnCopyBatchPrimary.dataset.copyVal = formatNumber(primaryNum, state.precision, state.copyWithGrouping);
-    batchSecondaryLabel.textContent = isSum ? "平均值" : "总和";
-    batchSecondaryVal.textContent = formatNumber(secondaryNum, state.precision, state.useGrouping);
-    batchMinVal.textContent = formatNumber(cleanFloat(min), state.precision, state.useGrouping);
-    batchMaxVal.textContent = formatNumber(cleanFloat(max), state.precision, state.useGrouping);
-    batchCountBadge.textContent = `有效数字 ${count} 个`;
   }
 
   function renderSettingsState() {
@@ -754,22 +764,22 @@
 
   function syncHostPlaceholder() {
     if (!isInLukit || !lukit) return;
-    if (state.mode === "calculator") {
-      lukit.input.setPlaceholder("输入算式即时计算，按 Enter 放入下方列表最上方...");
-    } else if (state.mode === "sum" || state.mode === "avg") {
-      lukit.input.setPlaceholder("在此粘贴或输入分隔数字串，或在下方编辑区修改...");
+    if (state.mode === "settings") {
+      lukit.input.setPlaceholder("按 Esc 返回计算器");
+    } else if (state.activeFeature === "sum") {
+      lukit.input.setPlaceholder("粘贴数字串，自动生成求和算式");
+    } else if (state.activeFeature === "avg") {
+      lukit.input.setPlaceholder("粘贴数字串，自动生成均值算式");
     } else {
-      lukit.input.setPlaceholder("输入算式即时预览，按 Esc 返回上一页...");
+      lukit.input.setPlaceholder("输入算式，回车置顶");
     }
   }
 
   function renderMode() {
     const isCalc = state.mode === "calculator";
-    const isBatch = state.mode === "sum" || state.mode === "avg";
     const isSettings = state.mode === "settings";
 
     pluginView.classList.toggle("hidden", !isCalc);
-    batchStatView.classList.toggle("hidden", !isBatch);
     settingsView.classList.toggle("hidden", !isSettings);
 
     syncHostPlaceholder();
@@ -777,49 +787,40 @@
     if (isCalc) {
       renderLivePreview();
       renderPluginRows();
-    } else if (isBatch) {
-      renderBatchStatView();
     } else if (isSettings) {
-      const backLabel =
-        state.prevModeBeforeSettings === "sum"
-          ? "返回求和"
-          : state.prevModeBeforeSettings === "avg"
-            ? "返回求平均值"
-            : "返回计算器";
-      btnBackToCalc.innerHTML = `<svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M8.5 3L4.5 7L8.5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> ${backLabel}`;
       renderSettingsState();
     }
   }
 
   // ========== 7. 路由与宿主事件接入 ==========
-  function navigateTo(target, initialPayload = "") {
-    const normalized =
-      target === "sum" || target === "avg" || target === "settings" ? target : "calculator";
+  function handleIncomingPayload(rawPayload, featureCode) {
+    const trimmed = String(rawPayload || "").trim();
+    if (!trimmed) return false;
 
-    if (normalized === "settings") {
-      if (state.mode !== "settings") state.prevModeBeforeSettings = state.mode;
-      state.mode = "settings";
-      renderMode();
-      return;
+    if (featureCode === "sum" || featureCode === "avg") {
+      const expr = buildAggregateExpression(trimmed, featureCode);
+      if (expr) {
+        state.mode = "calculator";
+        state.activeFeature = "calculator";
+        state.liveQuery = "";
+        state.pendingEntryCommit = false;
+        if (isInLukit && lukit) lukit.input.clear({ silent: true, focus: true });
+        prependRow(expr, false);
+        syncHostPlaceholder();
+        return true;
+      }
+      return false;
     }
 
-    if (normalized === "sum" || normalized === "avg") {
-      const text = String(initialPayload || "").trim();
-      if (text) state.batchRawText = text;
-      state.mode = normalized;
-      renderMode();
-      return;
-    }
-
-    const expr = String(initialPayload || "").trim();
-    state.mode = "calculator";
-    if (expr && isMathExpression(expr)) {
+    if (isMathExpression(trimmed)) {
+      state.mode = "calculator";
       state.liveQuery = "";
+      state.pendingEntryCommit = false;
       if (isInLukit && lukit) lukit.input.clear({ silent: true, focus: true });
-      prependRow(expr, false);
-    } else {
-      renderMode();
+      prependRow(trimmed, false);
+      return true;
     }
+    return false;
   }
 
   function applyThemeInfo(theme) {
@@ -840,46 +841,85 @@
     }
 
     lukit.onInput((value) => {
-      state.liveQuery = value || "";
+      const nextVal = value || "";
+      if (state.pendingEntryCommit && nextVal.trim()) {
+        if (handleIncomingPayload(nextVal, state.activeFeature)) {
+          return;
+        }
+        state.pendingEntryCommit = false;
+      }
+      state.liveQuery = nextVal;
       if (state.mode === "calculator") {
         renderLivePreview();
-      } else if (state.mode === "sum" || state.mode === "avg") {
-        if (value && value.trim()) {
-          state.batchRawText = value;
-          renderBatchStatView();
-        }
       }
     });
+
+    if (lukit.input && typeof lukit.input.onSubmit === "function") {
+      lukit.input.onSubmit((value) => {
+        commitLiveQuery(typeof value === "string" && value.trim() ? value : null, false);
+      });
+    }
 
     lukit.onRouteChange((event) => {
       if (!event) return;
       const target = event.route || event.pageId || "calculator";
-      navigateTo(target, event.params?.input || "");
+      if (target === "settings") {
+        state.mode = "settings";
+        renderMode();
+        return;
+      }
+      state.mode = "calculator";
+      state.activeFeature = target === "sum" || target === "avg" ? target : "calculator";
+      if (!handleIncomingPayload(event.params?.input || "", state.activeFeature)) {
+        renderMode();
+      }
     });
   }
 
   window.addEventListener("message", (event) => {
     const msg = event.data;
     if (!msg || typeof msg !== "object") return;
+
     if (msg.type === "lukit:feature") {
       const target = msg.route || msg.featureCode || "calculator";
+      if (target === "settings") {
+        state.mode = "settings";
+        renderMode();
+        return;
+      }
+      state.mode = "calculator";
+      state.activeFeature = target === "sum" || target === "avg" ? target : "calculator";
+      const isNewEntry = typeof msg.enterSeq === "number" && msg.enterSeq !== state.lastEnterSeq;
+      if (isNewEntry) {
+        state.lastEnterSeq = msg.enterSeq;
+        state.pendingEntryCommit = true;
+      }
       const payload = msg.params?.input || msg.input || "";
-      navigateTo(target, payload);
+      if (!handleIncomingPayload(payload, state.activeFeature)) {
+        renderMode();
+      }
     } else if (msg.type === "lukit:attachment") {
       const att = msg.attachment;
       if (att && att.kind === "text" && typeof att.text === "string" && att.text.trim()) {
-        if (state.mode === "sum" || state.mode === "avg") {
-          state.batchRawText = att.text;
-          renderBatchStatView();
-        } else if (state.mode === "calculator" && isMathExpression(att.text)) {
+        const feat = msg.featureCode === "avg" ? "avg" : msg.featureCode === "sum" ? "sum" : state.activeFeature;
+        if (!handleIncomingPayload(att.text, feat)) {
           state.liveQuery = att.text.trim();
           renderLivePreview();
         }
       }
+    } else if (
+      msg.type === "lukit:input-submit" ||
+      msg.type === "lukit:submit" ||
+      msg.type === "lukit:enter" ||
+      (msg.type === "lukit:keydown" && msg.key === "Enter")
+    ) {
+      const val = typeof msg.value === "string" && msg.value.trim() ? msg.value : null;
+      commitLiveQuery(val, false);
     } else if (msg.type === "lukit:lifecycle") {
       if (msg.phase === "hidden") {
         clearConfirmGroup.classList.add("hidden");
         btnClearAll.classList.remove("hidden");
+        state.pendingEntryCommit = false;
       } else if (msg.phase === "shown") {
         pruneHistory(false);
         renderMode();
@@ -891,15 +931,12 @@
   livePreviewArea.addEventListener("click", (e) => {
     const chip = e.target.closest("#btnCopyLivePreview");
     if (chip && chip.dataset.liveVal) {
-      copyText(chip.dataset.liveVal, `已复制结果 ${chip.dataset.liveVal}`);
+      copyText(chip.dataset.liveVal, `已复制 ${chip.dataset.liveVal}`);
       return;
     }
     const saveBtn = e.target.closest("#btnSaveLiveExpr");
-    if (saveBtn && state.liveQuery.trim()) {
-      const expr = state.liveQuery.trim();
-      state.liveQuery = "";
-      if (isInLukit && lukit) lukit.input.clear({ silent: true, focus: true });
-      prependRow(expr, true);
+    if (saveBtn) {
+      commitLiveQuery(null, true);
     }
   });
 
@@ -1018,7 +1055,7 @@
     }
     const copyPill = e.target.closest("[data-copy-result]");
     if (copyPill && copyPill.dataset.copyResult) {
-      copyText(copyPill.dataset.copyResult, `已复制结果 ${copyPill.dataset.copyResult}`);
+      copyText(copyPill.dataset.copyResult, `已复制 ${copyPill.dataset.copyResult}`);
       return;
     }
     const delBtn = e.target.closest("[data-del-row]");
@@ -1037,12 +1074,22 @@
     updateFooterSummary();
   });
 
-  // 全局 Esc 键处理：设置页返回上一页，其余页面退出插件
+  // 全局键盘事件：Enter 提交顶部预览算式；Esc 返回或退出
   window.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && state.mode === "calculator") {
+      if (document.activeElement && document.activeElement.matches("input[data-row-input]")) {
+        return;
+      }
+      if (state.liveQuery.trim()) {
+        e.preventDefault();
+        commitLiveQuery(null, false);
+      }
+      return;
+    }
     if (e.key === "Escape") {
       e.preventDefault();
       if (state.mode === "settings") {
-        state.mode = state.prevModeBeforeSettings || "calculator";
+        state.mode = "calculator";
         renderMode();
       } else if (isInLukit && lukit) {
         lukit.escape();
@@ -1070,59 +1117,29 @@
     state.activeRowId = null;
     persistHistory();
     renderPluginRows();
-    notify("已清空全部历史算式");
+    notify("已清空");
   });
 
   btnOpenSettings.addEventListener("click", () => {
-    state.prevModeBeforeSettings = "calculator";
-    state.mode = "settings";
-    renderMode();
-  });
-
-  btnBatchSettings.addEventListener("click", () => {
-    state.prevModeBeforeSettings = state.mode;
     state.mode = "settings";
     renderMode();
   });
 
   btnBackToCalc.addEventListener("click", () => {
-    state.mode = state.prevModeBeforeSettings || "calculator";
+    state.mode = "calculator";
     renderMode();
   });
 
   btnCopySummary.addEventListener("click", () => {
     const val = btnCopySummary.dataset.summaryVal;
-    if (val) copyText(val, `已复制选中项 Sum 值 ${val}`);
-    else notify("请先按住 Ctrl 或 Shift 单击选择算式");
+    if (val) copyText(val, `已复制 ${val}`);
+    else notify("请先选择算式");
   });
 
   btnClearSelection.addEventListener("click", () => {
     state.selectedIds.clear();
     state.lastCheckedIdx = null;
     renderPluginRows();
-  });
-
-  // 求和 / 求平均值子页面交互
-  btnSwitchBatchMode.addEventListener("click", () => {
-    state.mode = state.mode === "sum" ? "avg" : "sum";
-    renderMode();
-  });
-
-  btnClearBatch.addEventListener("click", () => {
-    state.batchRawText = "";
-    batchTextarea.value = "";
-    renderBatchStatView();
-    batchTextarea.focus();
-  });
-
-  btnCopyBatchPrimary.addEventListener("click", () => {
-    const val = btnCopyBatchPrimary.dataset.copyVal;
-    if (val) copyText(val, `已复制${state.mode === "sum" ? "总和" : "平均值"} ${val}`);
-  });
-
-  batchTextarea.addEventListener("input", () => {
-    state.batchRawText = batchTextarea.value;
-    renderBatchStatView();
   });
 
   // 设置页交互
@@ -1132,14 +1149,14 @@
     state.precision = btn.dataset.precision;
     renderSettingsState();
     persistSettings();
-    notify(`小数位数已设为「${btn.textContent}」`);
+    notify(`小数位数：${btn.textContent}`);
   });
 
   function toggleGrouping() {
     state.useGrouping = !state.useGrouping;
     renderSettingsState();
     persistSettings();
-    notify(state.useGrouping ? "已开启千分位分隔符" : "已关闭千分位分隔符");
+    notify(state.useGrouping ? "千分位已开启" : "千分位已关闭");
   }
 
   groupingToggleWrap.addEventListener("click", toggleGrouping);
@@ -1154,7 +1171,7 @@
     state.copyWithGrouping = !state.copyWithGrouping;
     renderSettingsState();
     persistSettings();
-    notify(state.copyWithGrouping ? "复制结果将保留千分位逗号" : "复制结果将输出纯数字");
+    notify(state.copyWithGrouping ? "复制保留千分位" : "复制纯数字");
   }
 
   copyGroupingToggleWrap.addEventListener("click", toggleCopyGrouping);
@@ -1172,7 +1189,7 @@
     pruneHistory(true);
     renderSettingsState();
     persistSettings();
-    notify(`最大历史算式数已设为 ${state.maxHistory} 条`);
+    notify(`最大保留 ${state.maxHistory} 条`);
   });
 
   expireDaysSeg.addEventListener("click", (e) => {
@@ -1182,48 +1199,9 @@
     pruneHistory(true);
     renderSettingsState();
     persistSettings();
-    notify(`历史过期时间已设为 ${state.expireDays} 天`);
+    notify(`自动清理周期：${state.expireDays} 天`);
   });
 
-  // ========== 9. 初始化（含 URL 预览参数支持） ==========
-  function initFromQueryParams() {
-    const params = new URLSearchParams(window.location.search);
-    const theme = params.get("theme");
-    if (theme === "light" || theme === "dark") {
-      document.documentElement.setAttribute("data-theme", theme);
-    }
-    const page = params.get("page");
-    if (page === "sum" || page === "avg" || page === "settings" || page === "calculator") {
-      state.mode = page;
-    }
-    if (params.get("demo") === "1") {
-      const now = Date.now();
-      const demoExprs = [
-        "(1299 * 2) * 85% + 24",
-        "sqrt(144) + 2^8",
-        "(500 / 8) * 60",
-        "1999 - 299.5",
-        "365 * 24 * 60",
-        "(4800 + 1250) * 12%",
-        "round(3.1415926 * 25, 2)",
-      ];
-      state.rows = demoExprs.map((expr, i) => ({
-        id: ++nextRowId,
-        expr,
-        updatedAt: now - i * 3600 * 1000,
-      }));
-      state.loadedCount = state.rows.length;
-      state.liveQuery = "(128 + 32) * 1.5";
-      state.selectedIds = new Set([state.rows[0].id, state.rows[1].id, state.rows[2].id]);
-      state.lastCheckedIdx = 2;
-      state.batchRawText = "1,299.50\n2,340.00\n860.50\n1,500.00\n920.00";
-      renderMode();
-      return true;
-    }
-    return false;
-  }
-
-  if (!initFromQueryParams()) {
-    hydrateFromStorage();
-  }
+  // ========== 9. 初始化 ==========
+  hydrateFromStorage();
 })();

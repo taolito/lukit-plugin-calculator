@@ -85,7 +85,6 @@ body {
   background: var(--window-bg);
 }
 
-/* 通用按钮 */
 .fluent-btn {
   height: 30px;
   padding: 0 11px;
@@ -273,13 +272,11 @@ body {
 }
 
 .expr-list::-webkit-scrollbar,
-.batch-textarea::-webkit-scrollbar,
 .settings-body::-webkit-scrollbar {
   width: 6px;
 }
 
 .expr-list::-webkit-scrollbar-thumb,
-.batch-textarea::-webkit-scrollbar-thumb,
 .settings-body::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
   border-radius: 999px;
@@ -520,152 +517,7 @@ body {
   color: var(--text-primary);
 }
 
-/* ========== 视图 2：求和 / 求平均值子页面 ========== */
-.batch-body {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-}
-
-.batch-main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px 16px 16px;
-  min-height: 0;
-}
-
-.batch-hero-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 18px;
-  border-radius: var(--radius-card);
-  background: var(--card-bg);
-  border: 1px solid var(--stroke-soft);
-  position: relative;
-  overflow: hidden;
-  flex-wrap: wrap;
-}
-
-.batch-hero-card::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 12px;
-  bottom: 12px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--accent);
-}
-
-.batch-hero-left {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-left: 6px;
-  min-width: 0;
-}
-
-.batch-hero-label {
-  font-size: 12px;
-  color: var(--text-secondary);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.batch-copy-tip {
-  color: var(--text-tertiary);
-}
-
-.batch-hero-val {
-  border: none;
-  background: transparent;
-  padding: 0;
-  text-align: left;
-  font-family: var(--font-mono);
-  font-size: 28px;
-  font-weight: 600;
-  color: var(--text-primary);
-  letter-spacing: -0.02em;
-  cursor: pointer;
-  transition: color var(--transition-fast);
-  word-break: break-all;
-}
-
-.batch-hero-val:hover {
-  color: var(--accent);
-}
-
-.batch-hero-stats {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-.batch-stat-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-}
-
-.batch-stat-k {
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
-
-.batch-stat-v {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-.batch-editor-wrap {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  border-radius: var(--radius-card);
-  background: var(--card-bg);
-  border: 1px solid var(--stroke-soft);
-  overflow: hidden;
-  transition: border-color var(--transition-fast), background var(--transition-fast);
-}
-
-.batch-editor-wrap:focus-within {
-  border-color: var(--stroke-window);
-  background: var(--card-bg-hover);
-}
-
-.batch-textarea {
-  flex: 1;
-  width: 100%;
-  resize: none;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-size: 13.5px;
-  line-height: 1.65;
-  padding: 12px 14px;
-  caret-color: var(--accent);
-}
-
-.batch-textarea::placeholder {
-  color: var(--text-tertiary);
-  font-family: var(--font-sans);
-  font-size: 13px;
-}
-
-/* ========== 视图 3：插件设置界面 ========== */
+/* ========== 视图 2：插件设置界面 ========== */
 .settings-body {
   display: flex;
   flex-direction: column;

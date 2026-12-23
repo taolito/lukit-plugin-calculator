@@ -1,9 +1,9 @@
 {
   "name": "lukit-plugin-calculator",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
-  "description": "Lukit 计算器插件 — Fluent 2 多行算式计算、多选求和与分隔数字求和/求平均值",
+  "description": "Lukit 计算器插件 — Fluent 2 多行算式计算、多选求和与分隔数字转算式求和/求平均",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "link": "node scripts/dev.mjs --once",

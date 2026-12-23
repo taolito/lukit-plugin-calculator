@@ -1,19 +1,19 @@
 {
   "id": "calculator",
   "name": "计算器",
-  "version": "0.1.0",
-  "description": "Fluent 2 多行算式计算器，支持顶部实时求值、Ctrl/Shift 多选汇总，以及换行/制表符数字串一键求和与求平均值。",
-  "detailDescription": "专为 Lukit 打造的 Fluent 2 风格计算器插件，兼顾快捷单行算式计算、多条历史算式并行编辑与批量数字统计。\n\n在 Lukit 搜索框输入算式即可自动匹配「计算器」并实时预览结果；粘贴来自 Excel、表格或文本的多行、制表符、空格、逗号或分号分隔的数字串，即可自动匹配「求和」与「求平均值」两个子页面。\n\n支持小数位数精度控制、千分位显示与复制格式独立开关，以及可自定义的历史上限、过期清理与分页懒加载。",
+  "version": "0.1.1",
+  "description": "Fluent 2 多行算式计算器，支持实时预览、Ctrl/Shift 多选求和，以及分隔数字一键转算式求和/求平均。",
+  "detailDescription": "专为 Lukit 打造的 Fluent 2 风格多行计算器插件。\n\n在 Lukit 搜索框输入算式即可匹配「计算器」并实时预览结果；粘贴多行、制表符、空格、逗号或分号分隔的数字串后，从「求和」或「求平均值」入口进入，会自动将其转换为真实算式（如 a + b + c 或 (a + b + c) / n）带入主界面计算与编辑。\n\n支持 Ctrl/Shift 多选算式实时汇总、小数精度与千分位显示/复制独立控制，以及历史条数上限与定期清理。",
   "highlights": [
-    "顶部搜索框输入算式实时求值，一键置顶保存至多行算式列表并支持自由二次编辑",
-    "支持 Ctrl/Cmd 单击与 Shift 连选多条算式，右下角实时计算选中项总和（Sum）并支持一键复制",
-    "内置「求和」与「求平均值」两个子页面，自动识别换行符、制表符、逗号、分号及含千分位的 Excel 数字列",
-    "提供小数位数、千分位显示、复制时是否保留千分位、历史条数上限与过期清理时间等完整设置项",
-    "深度适配 Lukit 深色/浅色 Fluent 2 云母主题与分页懒加载，长历史列表依然流畅"
+    "顶部实时计算预览，支持回车或一键置顶到下方多行列表继续编辑",
+    "Ctrl/Cmd 单击与 Shift 连选多条算式，右下角实时计算选中项 Sum 并一键复制",
+    "从「求和」或「求平均值」入口进入时，自动将换行/制表符/逗号数字串转为真实算式带入主界面",
+    "支持小数位数、千分位显示、复制时保留千分位开关，以及历史条数与过期清理策略",
+    "原生适配 Lukit 深色/浅色 Fluent 2 云母主题与分页懒加载"
   ],
   "screenshots": [
     "assets/preview-main.png",
-    "assets/preview-batch.png",
+    "assets/preview-sum-avg.png",
     "assets/preview-settings.png"
   ],
   "author": "taolito",
@@ -37,24 +37,6 @@
       "kind": "main",
       "route": "calculator",
       "default": true,
-      "shortcut": {
-        "allow": true
-      }
-    },
-    {
-      "id": "sum",
-      "title": "求和",
-      "kind": "main",
-      "route": "sum",
-      "shortcut": {
-        "allow": true
-      }
-    },
-    {
-      "id": "avg",
-      "title": "求平均值",
-      "kind": "main",
-      "route": "avg",
       "shortcut": {
         "allow": true
       }

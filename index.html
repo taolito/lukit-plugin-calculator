@@ -12,11 +12,11 @@
     <section class="calc-plugin-body" id="pluginView">
       <div class="calc-subbar">
         <div class="subbar-live-left" id="livePreviewArea">
-          <span class="live-placeholder">在上方输入算式即时显示结果，按 Enter 放入下方列表最上方</span>
+          <span class="live-placeholder">输入算式实时计算</span>
         </div>
 
         <div class="subbar-right">
-          <button type="button" class="fluent-btn danger-text" id="btnClearAll" title="清空历史算式">
+          <button type="button" class="fluent-btn danger-text" id="btnClearAll" title="清空历史">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="M2.8 4.2H13.2M6.2 4.2V2.9C6.2 2.4 6.6 2 7.1 2H8.9C9.4 2 9.8 2.4 9.8 2.9V4.2M4.3 4.2L4.9 12.6C5 13.3 5.5 13.8 6.2 13.8H9.8C10.5 13.8 11 13.3 11.1 12.6L11.7 4.2M6.8 6.8V11.2M9.2 6.8V11.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
@@ -27,7 +27,7 @@
             <button type="button" class="fluent-btn" id="btnCancelClear">取消</button>
           </div>
 
-          <button type="button" class="fluent-btn ghost" id="btnOpenSettings" title="打开计算器设置">
+          <button type="button" class="fluent-btn ghost" id="btnOpenSettings" title="设置">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="M6.6 2.2C6.9 1.6 7.4 1.3 8 1.3C8.6 1.3 9.1 1.6 9.4 2.2L9.8 3C10.3 3.2 10.8 3.5 11.2 3.8L12.1 3.6C12.7 3.5 13.4 3.8 13.7 4.4C14 5 13.9 5.7 13.5 6.2L12.9 6.9C13 7.3 13 7.6 13 8C13 8.4 13 8.7 12.9 9.1L13.5 9.8C13.9 10.3 14 11 13.7 11.6C13.4 12.2 12.7 12.5 12.1 12.4L11.2 12.2C10.8 12.5 10.3 12.8 9.8 13L9.4 13.8C9.1 14.4 8.6 14.7 8 14.7C7.4 14.7 6.9 14.4 6.6 13.8L6.2 13C5.7 12.8 5.2 12.5 4.8 12.2L3.9 12.4C3.3 12.5 2.6 12.2 2.3 11.6C2 11 2.1 10.3 2.5 9.8L3.1 9.1C3 8.7 3 8.4 3 8C3 7.6 3 7.3 3.1 6.9L2.5 6.2C2.1 5.7 2 5 2.3 4.4C2.6 3.8 3.3 3.5 3.9 3.6L4.8 3.8C5.2 3.5 5.7 3.2 6.2 3L6.6 2.2Z" stroke="currentColor" stroke-width="1.3"/>
               <circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1.3"/>
@@ -41,17 +41,17 @@
 
       <footer class="calc-footer">
         <div class="footer-hints">
-          <span><span class="kbd">Enter</span> 置顶新增</span>
-          <span>点击结果直接复制</span>
-          <span><span class="kbd">Ctrl</span> / <span class="kbd">Shift</span> + 单击多选</span>
+          <span><span class="kbd">Enter</span> 新增</span>
+          <span>点击结果复制</span>
+          <span><span class="kbd">Ctrl</span>/<span class="kbd">Shift</span> 多选</span>
         </div>
 
         <div class="summary-bar">
           <span class="summary-mode-label" id="selectedCountLabel">已选 0 条 · Sum</span>
-          <button type="button" class="summary-value-btn" id="btnCopySummary" title="点击复制选中项 Sum 值">
+          <button type="button" class="summary-value-btn" id="btnCopySummary" title="点击复制选中项 Sum">
             <span id="summaryValueText">0</span>
           </button>
-          <button type="button" class="clear-sel-btn hidden" id="btnClearSelection" title="取消多选" aria-label="取消多选">
+          <button type="button" class="clear-sel-btn hidden" id="btnClearSelection" title="取消选中" aria-label="取消选中">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
               <path d="M3 3L9 9M9 3L3 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
             </svg>
@@ -60,77 +60,7 @@
       </footer>
     </section>
 
-    <!-- 视图 2：求和 / 求平均值子页面 -->
-    <section class="batch-body hidden" id="batchStatView">
-      <div class="calc-subbar">
-        <div class="subbar-live-left">
-          <span class="live-placeholder" id="batchMetaText">粘贴或输入分隔数字串，实时计算</span>
-        </div>
-        <div class="subbar-right">
-          <button type="button" class="fluent-btn ghost" id="btnSwitchBatchMode" title="切换求和 / 求平均值">切换至求平均值</button>
-          <button type="button" class="fluent-btn danger-text" id="btnClearBatch" title="清空数字列表">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M2.8 4.2H13.2M6.2 4.2V2.9C6.2 2.4 6.6 2 7.1 2H8.9C9.4 2 9.8 2.4 9.8 2.9V4.2M4.3 4.2L4.9 12.6C5 13.3 5.5 13.8 6.2 13.8H9.8C10.5 13.8 11 13.3 11.1 12.6L11.7 4.2M6.8 6.8V11.2M9.2 6.8V11.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            清空
-          </button>
-          <button type="button" class="fluent-btn ghost" id="btnBatchSettings" title="打开计算器设置">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M6.6 2.2C6.9 1.6 7.4 1.3 8 1.3C8.6 1.3 9.1 1.6 9.4 2.2L9.8 3C10.3 3.2 10.8 3.5 11.2 3.8L12.1 3.6C12.7 3.5 13.4 3.8 13.7 4.4C14 5 13.9 5.7 13.5 6.2L12.9 6.9C13 7.3 13 7.6 13 8C13 8.4 13 8.7 12.9 9.1L13.5 9.8C13.9 10.3 14 11 13.7 11.6C13.4 12.2 12.7 12.5 12.1 12.4L11.2 12.2C10.8 12.5 10.3 12.8 9.8 13L9.4 13.8C9.1 14.4 8.6 14.7 8 14.7C7.4 14.7 6.9 14.4 6.6 13.8L6.2 13C5.7 12.8 5.2 12.5 4.8 12.2L3.9 12.4C3.3 12.5 2.6 12.2 2.3 11.6C2 11 2.1 10.3 2.5 9.8L3.1 9.1C3 8.7 3 8.4 3 8C3 7.6 3 7.3 3.1 6.9L2.5 6.2C2.1 5.7 2 5 2.3 4.4C2.6 3.8 3.3 3.5 3.9 3.6L4.8 3.8C5.2 3.5 5.7 3.2 6.2 3L6.6 2.2Z" stroke="currentColor" stroke-width="1.3"/>
-              <circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1.3"/>
-            </svg>
-            设置
-          </button>
-        </div>
-      </div>
-
-      <div class="batch-main">
-        <div class="batch-hero-card">
-          <div class="batch-hero-left">
-            <div class="batch-hero-label">
-              <span id="batchPrimaryTitle">总和（Sum）</span>
-              <span class="batch-copy-tip">点击数值直接复制</span>
-            </div>
-            <button type="button" class="batch-hero-val" id="btnCopyBatchPrimary" title="点击复制结果">0</button>
-          </div>
-          <div class="batch-hero-stats">
-            <div class="batch-stat-item">
-              <span class="batch-stat-k" id="batchSecondaryLabel">平均值</span>
-              <span class="batch-stat-v" id="batchSecondaryVal">0</span>
-            </div>
-            <div class="batch-stat-item">
-              <span class="batch-stat-k">最小值</span>
-              <span class="batch-stat-v" id="batchMinVal">0</span>
-            </div>
-            <div class="batch-stat-item">
-              <span class="batch-stat-k">最大值</span>
-              <span class="batch-stat-v" id="batchMaxVal">0</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="batch-editor-wrap">
-          <textarea
-            id="batchTextarea"
-            class="batch-textarea"
-            spellcheck="false"
-            placeholder="粘贴或输入由换行符、制表符、空格、逗号或分号分隔的数字（例如从 Excel 复制的一列数字）..."
-          ></textarea>
-        </div>
-      </div>
-
-      <footer class="calc-footer">
-        <div class="footer-hints">
-          <span>支持 <span class="kbd">\n</span> <span class="kbd">\t</span> <span class="kbd">空格</span> <span class="kbd">,</span> <span class="kbd">;</span> 分隔</span>
-          <span>自动兼容千分位数字</span>
-        </div>
-        <div class="summary-bar">
-          <span class="summary-mode-label" id="batchCountBadge">有效数字 0 个</span>
-        </div>
-      </footer>
-    </section>
-
-    <!-- 视图 3：计算器设置界面 -->
+    <!-- 视图 2：计算器设置界面 -->
     <section class="settings-body hidden" id="settingsView">
       <div class="settings-topbar">
         <button type="button" class="fluent-btn" id="btnBackToCalc">
@@ -143,7 +73,7 @@
 
       <div class="settings-header">
         <div class="settings-title">计算器设置</div>
-        <div class="settings-subtitle">自定义数值格式与历史算式存储策略，修改后立即生效</div>
+        <div class="settings-subtitle">数值格式与历史记录</div>
       </div>
 
       <div class="settings-group-label">数值显示</div>
@@ -158,7 +88,7 @@
             </div>
             <div>
               <div class="settings-card-title">小数位数</div>
-              <div class="settings-card-desc">控制实时预览、算式结果与汇总的小数精度</div>
+              <div class="settings-card-desc">控制结果与汇总的小数精度</div>
             </div>
           </div>
           <div class="segmented" id="precisionSeg" role="group" aria-label="小数位数">
@@ -178,7 +108,7 @@
             </div>
             <div>
               <div class="settings-card-title">千分位分隔符</div>
-              <div class="settings-card-desc">使用逗号分隔大额数字（例如 12,345.67）</div>
+              <div class="settings-card-desc">大额数字显示千分位逗号</div>
             </div>
           </div>
           <div class="win-toggle-wrap" id="groupingToggleWrap" role="switch" aria-checked="true" tabindex="0">
@@ -197,7 +127,7 @@
             </div>
             <div>
               <div class="settings-card-title">复制时保留千分位</div>
-              <div class="settings-card-desc">关闭时复制纯数字方便粘贴到表格或代码，开启时保留逗号</div>
+              <div class="settings-card-desc">复制结果时是否保留逗号</div>
             </div>
           </div>
           <div class="win-toggle-wrap" id="copyGroupingToggleWrap" role="switch" aria-checked="false" tabindex="0">
@@ -207,7 +137,7 @@
         </div>
       </div>
 
-      <div class="settings-group-label">历史与性能（懒加载）</div>
+      <div class="settings-group-label">历史记录</div>
       <div class="settings-list">
         <div class="settings-card">
           <div class="settings-card-left">
@@ -217,11 +147,11 @@
               </svg>
             </div>
             <div>
-              <div class="settings-card-title">最大历史算式数量</div>
-              <div class="settings-card-desc">超出上限自动移除最早记录；列表按每页 12 条懒加载</div>
+              <div class="settings-card-title">最大保留条数</div>
+              <div class="settings-card-desc">超出上限自动清理最早记录</div>
             </div>
           </div>
-          <div class="segmented" id="maxHistorySeg" role="group" aria-label="最大历史算式数量">
+          <div class="segmented" id="maxHistorySeg" role="group" aria-label="最大保留条数">
             <button type="button" class="seg-btn" data-max="20">20 条</button>
             <button type="button" class="seg-btn active" data-max="50">50 条</button>
             <button type="button" class="seg-btn" data-max="100">100 条</button>
@@ -238,11 +168,11 @@
               </svg>
             </div>
             <div>
-              <div class="settings-card-title">历史过期时间</div>
-              <div class="settings-card-desc">自动清理超过保留期限的旧算式，默认保留 7 天</div>
+              <div class="settings-card-title">自动清理周期</div>
+              <div class="settings-card-desc">清理超过保留天数的旧算式</div>
             </div>
           </div>
-          <div class="segmented" id="expireDaysSeg" role="group" aria-label="历史过期时间">
+          <div class="segmented" id="expireDaysSeg" role="group" aria-label="自动清理周期">
             <button type="button" class="seg-btn" data-days="1">1 天</button>
             <button type="button" class="seg-btn" data-days="3">3 天</button>
             <button type="button" class="seg-btn active" data-days="7">7 天</button>
