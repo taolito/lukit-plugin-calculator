@@ -28,6 +28,6 @@ npm run sync:sdk
 # 链接到本地 Lukit 并开启热重载
 npm run dev
 
-# 打包可安装插件压缩包（输出至 release/calculator-v0.1.5.zip）
+# 打包可安装插件压缩包（输出至 release/calculator-v0.1.6.zip）
 npm run pack
 ```

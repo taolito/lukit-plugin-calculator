@@ -1,6 +1,6 @@
 {
   "name": "lukit-plugin-calculator",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "type": "module",
   "description": "Lukit 计算器插件 — Fluent 2 多行算式计算、多选求和与分隔数字转算式求和/求平均",

@@ -295,8 +295,7 @@
     pendingEntryCommit: false,
     lastEnterSeq: -1,
     lastSubmitSeq: 0,
-    suppressedStaleInput: "",
-    suppressedStaleUntil: 0,
+    consumedAttachmentText: null,
     liveQuery: "",
     precision: "auto",
     useGrouping: true,
@@ -808,7 +807,7 @@
   }
 
   // ========== 7. 路由与宿主事件接入 ==========
-  function handleIncomingPayload(rawPayload, featureCode) {
+  function handleIncomingPayload(rawPayload, featureCode, fromAttachment = false) {
     const trimmed = String(rawPayload || "").trim();
     if (!trimmed) return false;
 
@@ -819,8 +818,7 @@
         state.activeFeature = "calculator";
         state.liveQuery = expr;
         state.pendingEntryCommit = false;
-        state.suppressedStaleInput = trimmed;
-        state.suppressedStaleUntil = Date.now() + 800;
+        state.consumedAttachmentText = fromAttachment ? trimmed : null;
         if (isInLukit && lukit) {
           lukit.input.set(expr, { silent: true, focus: true });
         }
@@ -834,8 +832,7 @@
       state.mode = "calculator";
       state.liveQuery = "";
       state.pendingEntryCommit = false;
-      state.suppressedStaleInput = trimmed;
-      state.suppressedStaleUntil = Date.now() + 800;
+      state.consumedAttachmentText = fromAttachment ? trimmed : null;
       if (isInLukit && lukit) lukit.input.clear({ silent: true, focus: true });
       prependRow(trimmed, false);
       return true;
@@ -865,20 +862,15 @@
     lukit.onInput((value) => {
       const nextVal = value || "";
       const trimmedNext = nextVal.trim();
-      if (
-        trimmedNext &&
-        state.suppressedStaleInput &&
-        trimmedNext === state.suppressedStaleInput &&
-        Date.now() <= state.suppressedStaleUntil
-      ) {
-        return;
-      }
-      if (trimmedNext !== state.suppressedStaleInput) {
-        state.suppressedStaleInput = "";
-        state.suppressedStaleUntil = 0;
+      if (state.consumedAttachmentText !== null) {
+        const expectedDup = state.consumedAttachmentText;
+        state.consumedAttachmentText = null;
+        if (trimmedNext === expectedDup) {
+          return;
+        }
       }
       if (state.pendingEntryCommit && trimmedNext) {
-        if (handleIncomingPayload(nextVal, state.activeFeature)) {
+        if (handleIncomingPayload(nextVal, state.activeFeature, false)) {
           return;
         }
         state.pendingEntryCommit = false;
@@ -949,6 +941,7 @@
       if (isNewEntry) {
         state.lastEnterSeq = msg.enterSeq;
         state.pendingEntryCommit = true;
+        state.consumedAttachmentText = null;
       }
       const payload = msg.params?.input || msg.input || "";
       if (!handleIncomingPayload(payload, state.activeFeature)) {
@@ -958,7 +951,7 @@
       const att = msg.attachment;
       if (att && att.kind === "text" && typeof att.text === "string" && att.text.trim()) {
         const feat = msg.featureCode === "avg" ? "avg" : msg.featureCode === "sum" ? "sum" : state.activeFeature;
-        if (!handleIncomingPayload(att.text, feat)) {
+        if (!handleIncomingPayload(att.text, feat, true)) {
           state.liveQuery = att.text.trim();
           renderLivePreview();
         }
