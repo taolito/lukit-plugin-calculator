@@ -309,9 +309,11 @@
   };
 
   // ========== 3. DOM 引用 ==========
+  const pluginRoot = document.getElementById("pluginRoot");
   const pluginView = document.getElementById("pluginView");
   const livePreviewArea = document.getElementById("livePreviewArea");
   const exprList = document.getElementById("exprList");
+  const calcFooter = document.querySelector(".calc-footer");
   const btnOpenSettings = document.getElementById("btnOpenSettings");
   const btnClearAll = document.getElementById("btnClearAll");
   const clearConfirmGroup = document.getElementById("clearConfirmGroup");
@@ -584,9 +586,18 @@
   function renderPluginRows(preserveFocusId = null, caretPos = null) {
     const total = state.rows.length;
     if (total === 0) {
-      exprList.innerHTML = `<div class="empty-state">暂无算式</div>`;
+      exprList.innerHTML = "";
+      exprList.classList.add("hidden");
+      if (calcFooter) calcFooter.classList.add("hidden");
+      clearConfirmGroup.classList.add("hidden");
+      btnClearAll.classList.add("hidden");
       updateFooterSummary();
       return;
+    }
+    exprList.classList.remove("hidden");
+    if (calcFooter) calcFooter.classList.remove("hidden");
+    if (clearConfirmGroup.classList.contains("hidden")) {
+      btnClearAll.classList.remove("hidden");
     }
     const visibleCount = Math.min(state.loadedCount, total);
     const visibleRows = state.rows.slice(0, visibleCount);
@@ -803,11 +814,12 @@
       if (expr) {
         state.mode = "calculator";
         state.activeFeature = "calculator";
-        state.liveQuery = "";
+        state.liveQuery = expr;
         state.pendingEntryCommit = false;
-        if (isInLukit && lukit) lukit.input.clear({ silent: true, focus: true });
-        prependRow(expr, false);
-        syncHostPlaceholder();
+        if (isInLukit && lukit) {
+          lukit.input.set(expr, { silent: true, focus: true });
+        }
+        renderMode();
         return true;
       }
       return false;
@@ -838,7 +850,9 @@
     if (isInLukit) {
       lukit.theme.get().then(applyThemeInfo).catch(() => {});
       lukit.input.configure({ debounceMs: 0, emitDuringComposition: false, forwardKeys: ["ArrowDown"] });
-      lukit.window.setHeight(460, { mode: "content" });
+      if (lukit.window && typeof lukit.window.observeAutoHeight === "function") {
+        lukit.window.observeAutoHeight(pluginRoot, { minHeight: 48, maxHeight: 460 });
+      }
     }
 
     lukit.onInput((value) => {
