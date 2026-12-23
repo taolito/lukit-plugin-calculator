@@ -639,7 +639,7 @@
     const displaySum = formatNumber(cleanSum, state.precision, state.useGrouping);
     const copySum = formatNumber(cleanSum, state.precision, state.copyWithGrouping);
 
-    selectedCountLabel.textContent = `已选 ${selectedCount} 条 · Sum`;
+    selectedCountLabel.textContent = `已选 ${selectedCount} 条 · 合计`;
     summaryValueText.textContent = displaySum;
     btnCopySummary.dataset.summaryVal = selectedCount > 0 ? copySum : "";
     btnClearSelection.classList.toggle("hidden", selectedCount === 0);
